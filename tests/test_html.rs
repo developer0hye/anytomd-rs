@@ -241,3 +241,18 @@ fn test_html_oversized_table_warns_end_to_end() {
         result.warnings
     );
 }
+
+/// Regression for #104: line breaks must separate words in both table outputs.
+#[test]
+fn test_html_table_line_breaks_preserve_word_boundaries() {
+    for tag in ["td", "th"] {
+        for content in ["New<br>York", "New<br/><br>York", "<br>New<br>York<br>"] {
+            let html = format!("<table><tr><{tag}>{content}</{tag}></tr></table>");
+            let result =
+                anytomd::convert_bytes(html.as_bytes(), "html", &ConversionOptions::default())
+                    .unwrap();
+            assert_eq!(result.markdown, "| New York |\n|---|\n");
+            assert_eq!(result.plain_text, "New York\n");
+        }
+    }
+}
