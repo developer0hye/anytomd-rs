@@ -93,6 +93,7 @@ pub fn format_heading(level: u8, text: &str) -> String {
 /// Build a plain-text table from headers and rows.
 ///
 /// Output is tab-separated values with no pipes, separators, or escaping.
+/// A tab inside a cell becomes a space, so it can't shift the columns.
 /// Each row (including headers) is on its own line.
 pub fn build_table_plain(headers: &[&str], rows: &[Vec<&str>]) -> String {
     let col_count = headers.len();
@@ -107,7 +108,7 @@ pub fn build_table_plain(headers: &[&str], rows: &[Vec<&str>]) -> String {
         if index > 0 {
             out.push('\t');
         }
-        out.push_str(header);
+        out.push_str(&header.replace('\t', " "));
     }
     out.push('\n');
 
@@ -118,7 +119,7 @@ pub fn build_table_plain(headers: &[&str], rows: &[Vec<&str>]) -> String {
                 out.push('\t');
             }
             if let Some(cell) = row.get(i) {
-                out.push_str(cell);
+                out.push_str(&cell.replace('\t', " "));
             }
         }
         out.push('\n');
@@ -139,7 +140,7 @@ pub fn format_list_item_plain(level: u8, text: &str) -> String {
 ///
 /// Leading and trailing whitespace is preserved outside the markers for clean output.
 /// Returns the text unchanged if neither bold nor italic.
-/// Returns empty string if the input text (after trimming) is empty.
+/// Returns whitespace-only text unchanged, without markers.
 pub fn wrap_formatting(text: &str, bold: bool, italic: bool) -> String {
     if !bold && !italic {
         return text.to_string();
@@ -147,7 +148,7 @@ pub fn wrap_formatting(text: &str, bold: bool, italic: bool) -> String {
 
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return String::new();
+        return text.to_string();
     }
 
     let leading = &text[..text.len() - text.trim_start().len()];
@@ -353,6 +354,12 @@ mod tests {
     fn test_build_table_plain_short_rows_padded() {
         let result = build_table_plain(&["A", "B", "C"], &[vec!["1"]]);
         assert_eq!(result, "A\tB\tC\n1\t\t\n");
+    }
+
+    #[test]
+    fn test_build_table_plain_tab_in_cell() {
+        let result = build_table_plain(&["k\tv", "x"], &[vec!["1\t2", "3"]]);
+        assert_eq!(result, "k v\tx\n1 2\t3\n");
     }
 
     #[test]

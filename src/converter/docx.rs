@@ -1104,11 +1104,14 @@ fn parse_document(
                     "i" if in_run_properties => {
                         current_run_italic = !is_val_false(e);
                     }
-                    "br" if in_run => {
+                    "br" | "tab" if in_run => {
+                        // A tab keeps the run's formatting, so `A<w:tab/>B` in a bold
+                        // run stays one bold span.
+                        let is_tab = local_str == "tab";
                         let seg = RunSegment {
-                            text: "\n".to_string(),
-                            bold: false,
-                            italic: false,
+                            text: if is_tab { "\t" } else { "\n" }.to_string(),
+                            bold: is_tab && current_run_bold,
+                            italic: is_tab && current_run_italic,
                         };
                         if in_hyperlink {
                             hyperlink_runs.push(seg.clone());
@@ -1943,7 +1946,7 @@ fn collect_ranges_in_part(xml: &str) -> (Vec<String>, HashMap<String, String>) {
                 if in_mc_choice {
                     continue;
                 }
-                if local_str == "br" && in_run && !open.is_empty() {
+                if (local_str == "br" || local_str == "tab") && in_run && !open.is_empty() {
                     for id in &open {
                         push_capped(text.entry(id.clone()).or_default(), " ");
                     }
@@ -2646,6 +2649,49 @@ mod tests {
     }
 
     #[test]
+    fn test_docx_tab() {
+        let body = r#"<w:p><w:r><w:t>Total</w:t><w:tab/><w:t>$5.00</w:t></w:r></w:p>"#;
+        let doc = wrap_body(body);
+        let data = build_test_docx(&doc, None, None);
+        let converter = DocxConverter;
+        let result = converter
+            .convert(&data, &ConversionOptions::default())
+            .unwrap();
+        assert!(result.markdown.contains("Total\t$5.00"));
+        assert!(result.plain_text.contains("Total\t$5.00"));
+    }
+
+    #[test]
+    fn test_docx_tab_in_bold_run() {
+        let body = r#"<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>"#;
+        let doc = wrap_body(body);
+        let data = build_test_docx(&doc, None, None);
+        let result = DocxConverter
+            .convert(&data, &ConversionOptions::default())
+            .unwrap();
+        assert!(
+            result.markdown.contains("**A\tB**"),
+            "md: {:?}",
+            result.markdown
+        );
+    }
+
+    #[test]
+    fn test_docx_tab_only_bold_run() {
+        let body = r#"<w:p><w:r><w:t>Total</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:tab/></w:r><w:r><w:t>$5.00</w:t></w:r></w:p>"#;
+        let doc = wrap_body(body);
+        let data = build_test_docx(&doc, None, None);
+        let result = DocxConverter
+            .convert(&data, &ConversionOptions::default())
+            .unwrap();
+        assert!(
+            result.markdown.contains("Total\t$5.00"),
+            "md: {:?}",
+            result.markdown
+        );
+    }
+
+    #[test]
     fn test_docx_multiple_runs_joined() {
         let body = r#"<w:p><w:r><w:t xml:space="preserve">Hello </w:t></w:r><w:r><w:t>world</w:t></w:r></w:p>"#;
         let doc = wrap_body(body);
@@ -2841,6 +2887,21 @@ mod tests {
         assert!(result.markdown.contains("| H1 | H2 |"));
         assert!(result.markdown.contains("|---|---|"));
         assert!(result.markdown.contains("| A | B |"));
+    }
+
+    #[test]
+    fn test_docx_table_tab_in_cell_plain_text() {
+        let body = r#"<w:tbl><w:tr><w:tc><w:p><w:r><w:t>k</w:t><w:tab/><w:t>v</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"#;
+        let doc = wrap_body(body);
+        let data = build_test_docx(&doc, None, None);
+        let result = DocxConverter
+            .convert(&data, &ConversionOptions::default())
+            .unwrap();
+        assert!(
+            result.plain_text.contains("k v\tx\n1\t2"),
+            "plain: {:?}",
+            result.plain_text
+        );
     }
 
     #[test]
@@ -4782,6 +4843,15 @@ mod tests {
         assert_eq!(order, vec!["1".to_string()]);
         // Zero-length range -> no captured text.
         assert!(text.get("1").map(|s| s.is_empty()).unwrap_or(true));
+    }
+
+    #[test]
+    fn test_collect_ranges_tab_is_space() {
+        let body = wrap_body(
+            r#"<w:p><w:commentRangeStart w:id="1"/><w:r><w:t>Total</w:t><w:tab/><w:t>$5.00</w:t></w:r><w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r></w:p>"#,
+        );
+        let (_order, text) = collect_ranges_in_part(&body);
+        assert_eq!(text.get("1").map(String::as_str), Some("Total $5.00"));
     }
 
     #[test]
