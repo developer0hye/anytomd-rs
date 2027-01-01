@@ -38,8 +38,8 @@ calamine = { version = "0.41", features = ["dates"] }
 chrono = { version = "0.4", default-features = false }
 csv = "1"
 serde_json = "1.0.158"
-ego-tree = "0.10"
-scraper = "0.22"
+ego-tree = "0.11"
+scraper = "0.29"
 encoding_rs = "0.8"
 thiserror = "2"
 base64 = "0.22"
