@@ -553,8 +553,10 @@ fn handle_open(state: &mut WalkerState, node: &ego_tree::NodeRef<Node>) {
                 "br" => {
                     if state.in_pre {
                         state.both_push_char('\n');
-                    } else if state.in_table_cell() {
-                        // In table cells, just add a space instead of a newline
+                    } else if let Some(tc) = state.table_stack.last_mut()
+                        && tc.in_cell
+                    {
+                        tc.current_cell.push_separator_space();
                     } else {
                         state.both_push_char('\n');
                         // Add blockquote prefix after br (markdown only)
